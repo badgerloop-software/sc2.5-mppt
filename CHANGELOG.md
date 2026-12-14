@@ -1,5 +1,64 @@
 # MPPT Firmware Change Log
 
+## Unreleased — control fixes and documentation
+
+Tested by running the firmware source against a simulated panel and battery. Not
+yet tested on hardware.
+
+### Fixed
+
+- **String overvoltage cutoff could never trigger.** `V_MAX` was 110 V, but the
+  voltage reading saturates at 104.2 V. `V_MAX` is now 100 V and `V_TARGET_MAX`
+  is 95 V, down from 105 V. A build with `V_MAX` beyond the sensor range fails.
+- **SafeCharge stopped short of maximum power in low light.** The "at maximum
+  power" band was a fixed 0.05 A/V, larger than the signal in weak sun. It is
+  now 5 percent of `I/V`.
+- **SafeCharge did not resume after a full battery.** The voltage target rose
+  without limit while shedding power, and open circuit was mistaken for maximum
+  power. The target now stays within 5 V of the measured voltage, and an open
+  circuit string steps down.
+- **The PID could stick at zero duty.** The integrator windup protection in the
+  library assumes a positive gain. The PID input is now mirrored, which allows a
+  positive `P_TERM`. The response is otherwise unchanged.
+- **Duty cycle was rounded to whole percentages.** One percent moved a string by
+  more than 1 V. The resolution is now 0.125 percent.
+- **P&O reset itself about every 6 seconds.** The stuck-duty checks compared a
+  percentage with a fraction.
+
+- **The capacitor discharge was on from power-up.** PB_1 was driven high, which
+  on the Car 2.5 board connects 2.5 kohm across the battery output. It is now
+  held low. Set `DISCHARGE_CAPS_OFF` to `HIGH` for a board with the opposite logic.
+- **String temperatures were not temperatures.** The firmware read PA_0 as a
+  thermistor, but it is the battery current sensor. The board has no thermistor.
+  Temperature is no longer sent over CAN or printed, so IDs 0x404, 0x409 and 0x40E
+  are unused.
+- **A BMS limit of zero took about a minute to act.** Power was only stepped
+  down. The converters now switch off at the next 100 ms update.
+- **Charging continued after BMS messages stopped.** The last values stayed in
+  use. Charging now stops after 5 s without 0x101 or 0x103. A board that has never
+  received them still runs.
+- **The converters switched on and off at the 118.8 V cutoff.** Charging now
+  restarts only below 117.5 V, with a soft start.
+- **The charge current ceiling exceeded the board fuse.** It was 34 A, from the
+  40 A pack fuse. It is now 12.75 A, from the 15 A fuse on each board.
+
+### Changed
+
+- **The default algorithm is now P&O.** It was SafeCharge.
+- **P&O now tapers at 118.2 V and enforces the charge current limit.** Both
+  algorithms use the same checks.
+- The charge current is now measured by the battery current sensor. The previous
+  estimate from string power is used when it is higher.
+- Voltage and current readings are now the average of 16 samples.
+- All source files follow the documentation style in `README.md`.
+- Removed commented-out code and constants that nothing used.
+- Added cppcheck settings to `platformio.ini`, run with `pio check`.
+
+### Corrections to the entry below
+
+- The default algorithm in that version was SafeCharge, not P&O.
+- The battery limits are 118.2 V and 118.8 V, not 121.2 V and 121.8 V.
+
 ## Unreleased — selectable charge algorithm + per-board config robustness
 
 ### New features
